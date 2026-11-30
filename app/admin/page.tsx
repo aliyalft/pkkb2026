@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import * as XLSX from "xlsx";
 
 import AdminShell from "./components/AdminShell";
 import "./admin.css";
@@ -20,7 +21,10 @@ type Registration = {
   email: string | null;
   city: string;
   district: string;
-  proof_path: string;
+  proof_path: string | null;
+  menu_code?: string | null;
+  menu_name?: string | null;
+  ticket_code?: string | null;
   created_at: string;
 };
 
@@ -162,51 +166,69 @@ export default function AdminDashboardPage() {
     router.replace("/admin/login");
   }
 
-  function exportCSV() {
-    const headers = [
-      "Nama",
-      "WhatsApp",
-      "Email",
-      "Kota/Kabupaten",
-      "Kecamatan",
-      "Tanggal Registrasi",
-      "Path Bukti",
-    ];
+  function exportExcel() {
+    try {
+      const headers = [
+        "No.",
+        "ID Registrasi",
+        "Nama",
+        "WhatsApp",
+        "Email",
+        "Kota/Kabupaten",
+        "Kecamatan",
+        "Kode Menu",
+        "Nama Menu",
+        "Kode Tiket",
+        "Tanggal Registrasi",
+      ];
 
-    const escapeCSV = (value: string) => {
-      const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
-      return `"${safeValue.replace(/"/g, '""')}"`;
-    };
+      const rows = filteredRegistrations.map((item, index) => [
+        index + 1,
+        item.id,
+        item.name,
+        item.phone,
+        item.email || "",
+        item.city,
+        item.district,
+        item.menu_code || "",
+        item.menu_name || "",
+        item.ticket_code || "",
+        formatDate(item.created_at),
+      ]);
 
-    const rows = filteredRegistrations.map((item) => [
-      item.name,
-      item.phone,
-      item.email || "",
-      item.city,
-      item.district,
-      formatDate(item.created_at),
-      item.proof_path,
-    ]);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
 
-    const csv = [
-      headers.map(escapeCSV).join(","),
-      ...rows.map((row) => row.map(escapeCSV).join(",")),
-    ].join("\r\n");
+      worksheet["!cols"] = [
+        { wch: 7 },
+        { wch: 38 },
+        { wch: 28 },
+        { wch: 20 },
+        { wch: 30 },
+        { wch: 28 },
+        { wch: 24 },
+        { wch: 14 },
+        { wch: 24 },
+        { wch: 28 },
+        { wch: 24 },
+      ];
 
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
+      // Format baris pertama sebagai header dan aktifkan filter di Excel.
+      worksheet["!autofilter"] = {
+        ref: XLSX.utils.encode_range({
+          s: { r: 0, c: 0 },
+          e: { r: Math.max(rows.length, 1), c: headers.length - 1 },
+        }),
+      };
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Data Pendaftar");
 
-    link.href = url;
-    link.download = `botram-pendaftar-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-
-    link.click();
-    URL.revokeObjectURL(url);
+      const tanggal = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `botram-pendaftar-${tanggal}.xlsx`);
+    } catch (err) {
+      console.error("EXPORT EXCEL ERROR:", err);
+      setError("File Excel gagal dibuat. Silakan coba kembali.");
+    }
   }
 
   return (
@@ -287,11 +309,12 @@ export default function AdminDashboardPage() {
             </div>
 
             <button
+              type="button"
               className="admin-export-button"
-              onClick={exportCSV}
-              disabled={filteredRegistrations.length === 0}
+              onClick={exportExcel}
+              aria-label="Download data pendaftar dalam format Excel"
             >
-              EXPORT CSV
+              DOWNLOAD EXCEL
             </button>
           </div>
 
