@@ -146,10 +146,19 @@ export default function AdminDashboardPage() {
     setProofLoading(true);
     setError("");
 
+    // Registrasi baru tidak lagi mewajibkan upload bukti.
+    // Simpan ke variabel lokal agar TypeScript dapat mempersempit tipenya.
+    const proofPath = item.proof_path;
+
+    if (typeof proofPath !== "string" || proofPath.length === 0) {
+      setProofLoading(false);
+      return;
+    }
+
     try {
       const { data, error } = await supabase.storage
         .from("botram-proofs")
-        .createSignedUrl(item.proof_path, 300);
+        .createSignedUrl(proofPath, 300);
 
       if (error) throw error;
 
@@ -285,7 +294,13 @@ export default function AdminDashboardPage() {
 
           <article className="admin-stat-card blue">
             <span>BUKTI TERUNGGAH</span>
-            <strong>{loading ? "—" : registrations.length}</strong>
+            <strong>
+              {loading
+                ? "—"
+                : registrations.filter(
+                    (item) => Boolean(item.proof_path)
+                  ).length}
+            </strong>
             <small>Data dengan bukti tersimpan</small>
           </article>
 
@@ -470,7 +485,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="admin-proof-preview">
-              <h3>Bukti download TactLink</h3>
+              <h3>Bukti unggahan</h3>
 
               {proofLoading ? (
                 <p>Memuat bukti...</p>
@@ -487,8 +502,10 @@ export default function AdminDashboardPage() {
                   />
                   <span>BUKA GAMBAR UKURAN PENUH</span>
                 </a>
+              ) : selected.proof_path ? (
+                <p>Bukti tidak dapat ditampilkan. Periksa akses Storage.</p>
               ) : (
-                <p>Bukti tidak dapat ditampilkan.</p>
+                <p>Pendaftaran ini tidak memerlukan unggahan bukti.</p>
               )}
             </div>
 
