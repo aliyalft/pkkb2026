@@ -24,28 +24,53 @@ export default function AdminLoginPage() {
     setError("");
 
     try {
+      // 1. Login ke Supabase Authentication
       const { data, error: loginError } =
         await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
 
-      if (loginError || !data.user) {
-        throw new Error("Email atau password tidak sesuai.");
+      // Tampilkan error asli dari Supabase
+      if (loginError) {
+        console.error("SUPABASE LOGIN ERROR:", loginError);
+        throw new Error(loginError.message);
       }
 
+      if (!data.user) {
+        throw new Error("User tidak ditemukan setelah login.");
+      }
+
+      console.log("SUPABASE LOGIN SUCCESS:", {
+        userId: data.user.id,
+        email: data.user.email,
+      });
+
+      // 2. Periksa apakah akun terdaftar sebagai admin
       const { data: admin, error: adminError } = await supabase
         .from("botram_admins")
         .select("user_id")
         .eq("user_id", data.user.id)
         .maybeSingle();
 
-      if (adminError || !admin) {
+      if (adminError) {
+        console.error("ADMIN ACCESS CHECK ERROR:", adminError);
         await supabase.auth.signOut();
-        throw new Error("Akun ini tidak memiliki akses admin.");
+        throw new Error(
+          `Gagal memeriksa akses admin: ${adminError.message}`
+        );
       }
 
-      // Kembali ke halaman yang sebelumnya ingin dibuka.
+      if (!admin) {
+        await supabase.auth.signOut();
+        throw new Error(
+          "Akun berhasil login, tetapi tidak terdaftar sebagai admin."
+        );
+      }
+
+      console.log("ADMIN ACCESS VERIFIED");
+
+      // 3. Redirect ke dashboard
       const params = new URLSearchParams(window.location.search);
       const next = params.get("next");
 
@@ -57,6 +82,8 @@ export default function AdminLoginPage() {
 
       router.replace(redirectTo);
     } catch (err) {
+      console.error("ADMIN LOGIN ERROR:", err);
+
       setError(
         err instanceof Error
           ? err.message
@@ -119,7 +146,9 @@ export default function AdminLoginPage() {
           </label>
 
           {error && (
-            <div className="admin-error">{error}</div>
+            <div className="admin-error">
+              {error}
+            </div>
           )}
 
           <button
